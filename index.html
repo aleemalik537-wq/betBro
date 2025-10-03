@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>BetPro — Demo</title>
+<style>
+  :root{
+    --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --muted:#94a3b8;
+    --success:#10b981; --danger:#ef4444; --glass: rgba(255,255,255,0.03);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Courier New", monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    background:linear-gradient(180deg,#071226 0%, #081426 60%); color:#e6eef6; min-height:100vh;
+    display:flex; align-items:flex-start; justify-content:center; padding:28px;
+  }
+  .app{width:1100px; max-width:96%; display:grid; grid-template-columns: 380px 1fr; gap:20px;}
+  .card{background:linear-gradient(180deg,var(--card), #061021); border-radius:12px; padding:16px; box-shadow: 0 6px 20px rgba(2,6,23,0.7);}
+  header{display:flex; gap:12px; align-items:center; margin-bottom:12px;}
+  h1{font-size:18px; margin:0}
+  .logo{width:44px;height:44px;background:linear-gradient(135deg,#06b6d4,#3b82f6);display:flex;align-items:center;justify-content:center;border-radius:10px;font-weight:700;color:#042028;}
+  .muted{color:var(--muted); font-size:13px}
+  .profile{display:flex;gap:12px;align-items:center}
+  .btn{background:var(--accent); color:#022; border:none; padding:8px 12px; border-radius:8px; cursor:pointer; font-weight:600}
+  .btn.alt{background:transparent;border:1px solid rgba(255,255,255,0.06); color:var(--muted)}
+  .small{font-size:13px;padding:6px 8px;border-radius:8px}
+  .balance{font-size:20px;font-weight:700;color:#bff5fa}
+  .section{margin-top:12px}
+  .events{display:grid;gap:10px}
+  .event{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:10px;background:var(--glass);border:1px solid rgba(255,255,255,0.02)}
+  .teams{display:flex;flex-direction:column}
+  .team{font-weight:700}
+  .odds{display:flex;gap:8px}
+  .odd{background:#05202a;padding:8px 10px;border-radius:8px;cursor:pointer;color:#9ff7ff;font-weight:700}
+  .bet-slip{position:sticky; top:20px}
+  input[type="number"], input[type="text"]{width:100%; padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.06); background:transparent;color:inherit}
+  .center{display:flex;align-items:center;justify-content:center}
+  .history, .leader, .events-list {max-height:320px; overflow:auto; padding-right:6px}
+  .tx{display:flex;justify-content:space-between; padding:8px;border-radius:8px;margin-bottom:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent)}
+  footer{margin-top:14px;color:var(--muted); font-size:13px}
+  /* responsive */
+  @media (max-width:980px){
+    .app{grid-template-columns:1fr; gap:12px}
+    .bet-slip{position:relative}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- LEFT: Account + Events -->
+  <div class="card">
+    <header>
+      <div class="logo">BP</div>
+      <div>
+        <h1>BetPro — Demo</h1>
+        <div class="muted">Client-side simulated betting (no real money)</div>
+      </div>
+      <div style="margin-left:auto" class="profile">
+        <div id="greeting" class="muted">Not signed in</div>
+      </div>
+    </header>
+
+    <div class="section">
+      <div style="display:flex;gap:8px;align-items:center">
+        <div>
+          <div class="muted">Wallet balance</div>
+          <div id="balance" class="balance">₹0.00</div>
+        </div>
+        <div style="margin-left:auto">
+          <button id="btnDeposit" class="btn small">Add ₹100</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+        <div class="muted">Account</div>
+        <div>
+          <button id="btnOpenAuth" class="btn.alt small">Login / Sign up</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="muted">Upcoming events</div>
+        <button id="btnRefresh" class="btn.alt small">Refresh odds</button>
+      </div>
+      <div class="events section events-list" id="eventsList"></div>
+    </div>
+
+    <div class="section">
+      <div class="muted">Actions</div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button id="btnSettle" class="btn small">Settle events (simulate)</button>
+        <button id="btnClear" class="btn.alt small">Clear bets</button>
+      </div>
+    </div>
+
+    <footer>
+      🔒 Demo only — local browser storage. Odds and results are simulated. Use responsibly.
+    </footer>
+  </div>
+
+  <!-- RIGHT: Bet Slip, History, Leaderboard -->
+  <div class="card bet-slip">
+    <div style="display:flex;gap:12px;align-items:center;">
+      <div>
+        <div class="muted">Bet slip</div>
+        <div id="slipInfo" class="muted">No selection</div>
+      </div>
+      <div style="margin-left:auto">
+        <button id="btnPlace" class="btn small" disabled>Place bet</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <label class="muted">Selected market</label>
+      <div style="padding:10px;border-radius:8px;background:rgba(255,255,255,0.02)" id="selectedMarket">—</div>
+    </div>
+
+    <div class="section" style="display:grid;grid-template-columns:1fr 120px;gap:10px">
+      <div>
+        <label class="muted">Stake (₹)</label>
+        <input id="stake" type="number" min="1" step="1" value="10" />
+      </div>
+      <div>
+        <label class="muted">Odds</label>
+        <input id="oddsField" type="text" readonly />
+      </div>
+    </div>
+
+    <div class="section" style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+      <div class="muted">Potential payout</div>
+      <div id="payout" class="balance">₹0.00</div>
+    </div>
+
+    <div class="section">
+      <div class="muted">Transaction history</div>
+      <div class="history section" id="historyList"></div>
+    </div>
+
+    <div class="section" style="display:flex;gap:12px">
+      <div style="flex:1">
+        <div class="muted">Leaderboard</div>
+        <div class="leader section" id="leaderboard"></div>
+      </div>
+      <div style="width:220px">
+        <div class="muted">Quick controls</div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <button id="btnAutoPick" class="btn alt small">Auto-pick market</button>
+          <button id="btnHalf" class="btn alt small">Stake = 50%</button>
+          <button id="btnAll" class="btn alt small">Stake = all</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Auth modal -->
+<div id="authModal" style="display:none; position:fixed;inset:0;align-items:center;justify-content:center; background:rgba(0,0,0,0.6);">
+  <div style="width:360px; max-width:95%;" class="card">
+    <h3 style="margin-top:0">Login / Sign up</h3>
+    <div style="display:grid;gap:8px">
+      <input id="inputUser" placeholder="Username (letters & digits only)" />
+      <div style="display:flex;gap:8px">
+        <button id="btnLogin" class="btn">Login / Create</button>
+        <button id="btnCloseAuth" class="btn.alt">Close</button>
+      </div>
+      <div class="muted">Accounts are stored locally in your browser only.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+/*
+  BetPro — client-only betting demo
+  - All data stored in localStorage under key 'betpro_v1'
+  - Payout math uses integer cents to avoid floating point rounding issues
+  - No external services or real-money transactions
+*/
+
+(() => {
+  // ---------- Utilities ----------
+  const CURRENCY = '₹';
+  const storageKey = 'betpro_v1';
+  const uid = () => 'u' + Math.random().toString(36).slice(2,9);
+
+  // cents math helpers
+  const toCents = (amount) => Math.round(Number(amount) * 100);
+  const fromCents = (cents) => (cents/100).toFixed(2);
+
+  function fmt(amount) { // amount in number (float) or string -> formatted
+    if (typeof amount === 'number') return CURRENCY + Number(amount).toFixed(2);
+    return CURRENCY + Number(amount).toFixed(2);
+  }
+  function fmtCents(c) { return CURRENCY + fromCents(c); }
+
+  // load/save state
+  function loadState(){
+    try {
+      const v = localStorage.getItem(storageKey);
+      if(!v) return defaultState();
+      return JSON.parse(v);
+    } catch(e) { console.error('loadState', e); return defaultState(); }
+  }
+  function saveState(s){ localStorage.setItem(storageKey, JSON.stringify(s)); }
+
+  function defaultState(){
+    // create some default users and events
+    const u1 = {id: uid(), name:'alice', balance: toCents(500), tx:[]};
+    const u2 = {id: uid(), name:'bob', balance: toCents(250), tx:[]};
+    const now = Date.now();
+    return {
+      users: [u1, u2],
+      currentUser: null,
+      events: generateEvents(),
+      bets: [], // placed bets pending settlement
+      createdAt: now
+    };
+  }
+
+  // ---------- Events / odds ----------
+  function generateEvents(){
+    const teams = [
+      ['Mumbai Mavericks','Delhi Dynamos'],
+      ['Karachi Kings','Lahore Lions'],
+      ['City FC','United FC'],
+      ['Tigers','Panthers'],
+      ['Ravens','Wolves']
+    ];
+    return teams.map((pair, idx) => {
+      const base = 1.3 + Math.random() * 2.5; // decimal odds
+      const a = +(base + (Math.random()*0.8-0.3)).toFixed(2);
+      const b = +(Math.max(1.05, base + (Math.random()*0.8-0.3) * -1)).toFixed(2);
+      return {
+        id: 'e'+(1000+idx),
+        teams: pair,
+        odds: [a,b],
+        scheduled: Date.now() + 3600*1000*(idx+1), // later
+        settled: false,
+        winner: null
+      };
+    });
+  }
+
+  // ---------- State & DOM ----------
+  let state = loadState();
+  // DOM refs
+  const $greeting = document.getElementById('greeting');
+  const $balance = document.getElementById('balance');
+  const $eventsList = document.getElementById('eventsList');
+  const $selectedMarket = document.getElementById('selectedMarket');
+  const $oddsField = document.getElementById('oddsField');
+  const $stake = document.getElementById('stake');
+  const $payout = document.getElementById('payout');
+  const $btnPlace = document.getElementById('btnPlace');
+  const $history = document.getElementById('historyList');
+  const $leaderboard = document.getElementById('leaderboard');
+  const $slipInfo = document.getElementById('slipInfo');
+
+  // auth modal
+  const $authModal = document.getElementById('authModal');
+  const $inputUser = document.getElementById('inputUser');
+
+  // current selection in slip
+  let slip = null; // { eventId, teamIndex, oddsCents? oddsDecimal? }
+
+  // ---------- Render functions ----------
+  function renderAll(){
+    saveState(state);
+    renderAccount();
+    renderEvents();
+    renderSlip();
+    renderHistory();
+    renderLeaderboard();
+  }
+
+  function renderAccount(){
+    const cur = getCurrentUser();
+    $greeting.textContent = cur ? Hi, ${cur.name} : 'Not signed in';
+    $balance.textContent = cur ? fmtCents(cur.balance) : fmt(0);
+  }
+
+  function renderEvents(){
+    $eventsList.innerHTML = '';
+    state.events.forEach(ev => {
+      const el = document.createElement('div'); el.className='event';
+      const left = document.createElement('div'); left.className='teams';
+      const t1 = document.createElement('div'); t1.className='team'; t1.textContent = ev.teams[0];
+      const t2 = document.createElement('div'); t2.className='muted'; t2.textContent = ev.teams[1];
+      left.appendChild(t1); left.appendChild(t2);
+
+      const right = document.createElement('div'); right.className='odds';
+      ev.odds.forEach((odd, idx) => {
+        const b = document.createElement('button'); b.className='odd';
+        b.textContent = odd.toFixed(2);
+        b.addEventListener('click', ()=> selectMarket(ev.id, idx));
+        right.appendChild(b);
+      });
+
+      // show settled state
+      const mid = document.createElement('div');
+      mid.className = 'muted';
+      mid.textContent = ev.settled ? Settled — winner: ${ev.winner ? ev.teams[ev.winner] : '—'} : 'Upcoming';
+      el.appendChild(left); el.appendChild(mid); el.appendChild(right);
+      $eventsList.appendChild(el);
+    });
+  }
+
+  function renderSlip(){
+    if(!slip){ $selectedMarket.textContent = '—'; $oddsField.value = ''; $slipInfo.textContent='No selection'; $btnPlace.disabled=true; $payout.textContent = fmt(0); return; }
+    const ev = state.events.find(e=>e.id===slip.eventId);
+    if(!ev){ slip=null; return renderSlip(); }
+    $selectedMarket.textContent = ${ev.teams[slip.teamIndex]} vs ${ev.teams[1-slip.teamIndex]} — odds ${ev.odds[slip.teamIndex].toFixed(2)};
+    $oddsField.value = ev.odds[slip.teamIndex].toFixed(2);
+    $slipInfo.textContent = Event: ${ev.id} ${ev.settled ? '(already settled)' : ''};
+    // payout calc using cents
+    const stakeC = toCents(Number($stake.value || 0));
+    const oddsDec = ev.odds[slip.teamIndex];
+    const payoutC = Math.round(stakeC * oddsDec); // stake * odds (odds decimal)
+    $payout.textContent = fmtCents(payoutC);
+    $btnPlace.disabled = !getCurrentUser() || stakeC <= 0 || (getCurrentUser() && getCurrentUser().balance < stakeC) || ev.settled;
+  }
+
+  function renderHistory(){
+    $history.innerHTML = '';
+    const cur = getCurrentUser();
+    const combined = [];
+    // show bets from state.bets for current user and tx entries
+    if(cur){
+      const userBets = state.bets.filter(b=>b.userId===cur.id);
+      userBets.slice().reverse().forEach(b=>{
+        const div = document.createElement('div'); div.className='tx';
+        div.innerHTML = `<div><strong>${b.eventId} — ${b.selection}</strong><div class="muted">${b.placedAt ? new Date(b.placedAt).toLocaleString() : ''}</div></div>
+                         <div style="text-align:right">${fmtCents(b.stake)}<div class="muted">${b.status}</div></div>`;
+        $history.appendChild(div);
+      });
+      // user transactions
+      cur.tx.slice().reverse().forEach(t=>{
+        const div = document.createElement('div'); div.className='tx';
+        div.innerHTML = <div class="muted">${t.note}</div><div style="text-align:right">${fmtCents(t.amount)}</div>;
+        $history.appendChild(div);
+      });
+      if(userBets.length===0 && cur.tx.length===0){
+        $history.innerHTML = '<div class="muted">No bets or transactions yet.</div>';
+      }
+    } else {
+      $history.innerHTML = '<div class="muted">Login to see history.</div>';
+    }
+  }
+
+  function renderLeaderboard(){
+    const users = state.users.slice().sort((a,b)=>b.balance - a.balance);
+    $leaderboard.innerHTML = '';
+    users.forEach(u=>{
+      const div = document.createElement('div'); div.className='tx';
+      div.innerHTML = `<div><strong>${u.name}</strong><div class="muted">ID: ${u.id}</div></div>
+                       <div style="text-align:right">${fmtCents(u.balance)}</div>`;
+      $leaderboard.appendChild(div);
+    });
+  }
+
+  // ---------- Auth & user functions ----------
+  function getCurrentUser(){
+    if(!state.currentUser) return null;
+    return state.users.find(u=>u.id===state.currentUser) || null;
+  }
+  function loginOrCreate(name){
+    name = String(name||'').trim().toLowerCase();
+    if(!/^[a-z0-9]{3,20}$/.test(name)) return {ok:false, msg:'Username must be 3–20 letters or digits'};
+    // find
+    let u = state.users.find(x=>x.name===name);
+    if(!u){
+      u = {id: uid(), name, balance: toCents(50), tx: [{note:'Welcome bonus', amount: toCents(50), when: Date.now()}]};
+      state.users.push(u);
+    }
+    state.currentUser = u.id;
+    saveState(state);
+    return {ok:true, user:u};
+  }
+  function depositDemo(amountC){
+    const cur = getCurrentUser(); if(!cur) return false;
+    cur.balance = Math.max(0, cur.balance + amountC);
+    cur.tx.push({note:'Deposit (demo)', amount: amountC, when: Date.now()});
+    saveState(state); renderAll(); return true;
+  }
+
+  // ---------- Betting logic ----------
+  function selectMarket(eventId, teamIndex){
+    const ev = state.events.find(e=>e.id===eventId);
+    if(!ev) return;
+    slip = { eventId, teamIndex };
+    renderSlip();
+  }
+
+  function placeBet(){
+    const cur = getCurrentUser();
+    if(!cur){ alert('Please login to place bets.'); return; }
+    if(!slip){ alert('Select a market first.'); return; }
+    const ev = state.events.find(e=>e.id===slip.eventId);
+    if(!ev || ev.settled){ alert('This event is not available.'); slip=null; renderSlip(); return; }
+    const stakeC = toCents(Number($stake.value || 0));
+    if(stakeC <= 0){ alert('Stake must be > 0'); return; }
+    if(cur.balance < stakeC){ alert('Insufficient funds'); return; }
+    const odds = ev.odds[slip.teamIndex];
+    const bet = {
+      id: 'b'+Math.random().toString(36).slice(2,9),
+      userId: cur.id,
+      eventId: ev.id,
+      selection: ev.teams[slip.teamIndex],
+      teamIndex: slip.teamIndex,
+      odds,
+      stake: stakeC,
+      placedAt: Date.now(),
+      status: 'pending',
+      settledAt: null,
+      payout: 0
+    };
+    // deduct stake
+    cur.balance -= stakeC;
+    cur.tx.push({note:Stake for ${ev.id} (${bet.selection}), amount: -stakeC, when: Date.now()});
+    state.bets.push(bet);
+    saveState(state);
+    slip = null;
+    renderAll();
+    alert('Bet placed ✔');
+  }
+
+  // simulate settling all upcoming events
+  function settleAll(){
+    // pick random winners for unsettled events
+    const unsettled = state.events.filter(e=>!e.settled);
+    if(unsettled.length===0){ alert('No unsettled events.'); return; }
+    unsettled.forEach(ev=>{
+      const winner = Math.random() < 0.5 ? 0 : 1;
+      ev.settled = true; ev.winner = winner;
+      // settle bets for event
+      state.bets.filter(b=>b.eventId===ev.id && b.status==='pending').forEach(b=>{
+        const user = state.users.find(u=>u.id===b.userId);
+        if(!user) return;
+        if(b.teamIndex === winner){
+          // win
+          const payoutC = Math.round(b.stake * b.odds);
+          b.status = 'won'; b.payout = payoutC; b.settledAt = Date.now();
+          user.balance += payoutC;
+          user.tx.push({note:Payout for ${b.eventId} (${b.selection}), amount: payoutC, when: Date.now()});
+        } else {
+          // lose, stake already deducted
+          b.status = 'lost'; b.payout = 0; b.settledAt = Date.now();
+        }
+      });
+    });
+    saveState(state); renderAll();
+    alert('Events settled (simulated). Winners decided randomly.');
+  }
+
+  // quick refresh of odds (mutate odds slightly)
+  function refreshOdds(){
+    state.events.forEach(ev=>{
+      if(ev.settled) return;
+      ev.odds = ev.odds.map(o => {
+        let d = (Math.random()*0.3-0.15);
+        const newO = Math.max(1.05, +(o + d).toFixed(2));
+        return newO;
+      });
+    });
+    saveState(state); renderAll();
+  }
+
+  function clearBets(){
+    if(!confirm('Clear all pending bets (irreversible in this demo)?')) return;
+    // remove pending bets, but do not refund (shows consequence)
+    state.bets = state.bets.filter(b=>b.status !== 'pending');
+    saveState(state); renderAll();
+  }
+
+  // ---------- UI wiring ----------
+  document.getElementById('btnOpenAuth').addEventListener('click', ()=>{
+    $authModal.style.display = 'flex';
+    $inputUser.value = '';
+    $inputUser.focus();
+  });
+  document.getElementById('btnCloseAuth').addEventListener('click', ()=> $authModal.style.display='none');
+  document.getElementById('btnLogin').addEventListener('click', ()=>{
+    const name = $inputUser.value.trim();
+    const res = loginOrCreate(name);
+    if(!res.ok) return alert(res.msg);
+    $authModal.style.display = 'none';
+    renderAll();
+  });
+
+  document.getElementById('btnDeposit').addEventListener('click', ()=>{
+    const cur = getCurrentUser();
+    if(!cur){ alert('Login first to add funds.'); return; }
+    depositDemo(toCents(100));
+  });
+
+  document.getElementById('btnRefresh').addEventListener('click', refreshOdds);
+  document.getElementById('btnPlace').addEventListener('click', placeBet);
+  document.getElementById('btnSettle').addEventListener('click', settleAll);
+  document.getElementById('btnClear').addEventListener('click', clearBets);
+
+  $stake.addEventListener('input', renderSlip);
+
+  // quick controls
+  document.getElementById('btnAutoPick').addEventListener('click', ()=>{
+    // choose random open event and random team
+    const open = state.events.filter(e=>!e.settled);
+    if(open.length===0){ alert('No open events'); return; }
+    const ev = open[Math.floor(Math.random()*open.length)];
+    selectMarket(ev.id, Math.random() < 0.5 ? 0 : 1);
+  });
+  document.getElementById('btnHalf').addEventListener('click', ()=>{
+    const cur = getCurrentUser();
+    if(!cur){ alert('Login to use this'); return; }
+    $stake.value = Math.floor(Number(fromCents(Math.floor(cur.balance/2))).toFixed(0) || 0);
+    renderSlip();
+  });
+  document.getElementById('btnAll').addEventListener('click', ()=>{
+    const cur = getCurrentUser();
+    if(!cur){ alert('Login to use this'); return; }
+    $stake.value = Math.floor(Number(fromCents(cur.balance)) || 0);
+    renderSlip();
+  });
+
+  // keyboard quick place: Ctrl+Enter
+  window.addEventListener('keydown', (e)=>{ if(e.ctrlKey && e.key==='Enter') { if(!$btnPlace.disabled) placeBet(); }});
+
+  // ---------- init ----------
+  renderAll();
+
+  // expose a debug console hook (for advanced users)
+  window._betpro = {
+    state, save: ()=>{ saveState(state); alert('state saved'); }, reset: ()=>{ if(confirm('Reset demo state?')){ state = defaultState(); saveState(state); renderAll(); }}
+  };
+})();
+</script>
+</body>
+</html>
